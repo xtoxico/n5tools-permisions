@@ -1,0 +1,654 @@
+<main class="dashboard-container">
+  <header class="header">
+    <h1><i class="fa-solid fa-shield-halved"></i> Sistema de Permisos</h1>
+    <p>Gestion de accesos para aplicaciones y subaplicaciones</p>
+  </header>
+
+  <div class="tabs-container">
+    <button
+      [style.background]="modoActual === 'usuario' ? '#3498db' : '#ecf0f1'"
+      [style.color]="modoActual === 'usuario' ? 'white' : '#7f8c8d'"
+      class="tab-button"
+      (click)="cambiarModo('usuario')"
+    >
+      Empleados
+    </button>
+    <button
+      [style.background]="modoActual === 'empresa' ? '#3498db' : '#ecf0f1'"
+      [style.color]="modoActual === 'empresa' ? 'white' : '#7f8c8d'"
+      class="tab-button"
+      (click)="cambiarModo('empresa')"
+    >
+      Empresas
+    </button>
+    <button
+      [style.background]="modoActual === 'roles' ? '#3498db' : '#ecf0f1'"
+      [style.color]="modoActual === 'roles' ? 'white' : '#7f8c8d'"
+      class="tab-button"
+      (click)="cambiarModo('roles')"
+    >
+      Roles
+    </button>
+  </div>
+
+  <section class="user-selector">
+    @if (modoActual === 'usuario') {
+      <label>ID:</label>
+      <input
+        type="number"
+        [(ngModel)]="userFiltroId"
+        (ngModelChange)="onCambioFiltrosUsuario()"
+        placeholder="Ej: 123"
+      />
+
+      <label>Nombre:</label>
+      <input
+        type="text"
+        [(ngModel)]="userFiltroNombre"
+        (ngModelChange)="onCambioFiltrosUsuario()"
+        placeholder="Ej: Ana"
+      />
+
+      <label>Apellidos:</label>
+      <input
+        type="text"
+        [(ngModel)]="userFiltroApellidos"
+        (ngModelChange)="onCambioFiltrosUsuario()"
+        placeholder="Ej: Garcia Perez"
+      />
+
+      <label>Email:</label>
+      <input
+        type="text"
+        [(ngModel)]="userFiltroEmail"
+        (ngModelChange)="onCambioFiltrosUsuario()"
+        placeholder="Ej: ana@email.com"
+      />
+
+      <label>Empresa:</label>
+      <div class="company-filter-picker">
+        <button
+          type="button"
+          class="company-filter-trigger"
+          (click)="toggleUserEmpresaDropdown()"
+        >
+          {{ etiquetaEmpresaSeleccionadaUser() }}
+        </button>
+
+        @if (userEmpresaDropdownAbierto) {
+          <div class="company-filter-panel">
+            <input
+              type="text"
+              class="company-filter-search"
+              [(ngModel)]="userEmpresaBusqueda"
+              placeholder="Escribe para filtrar empresas..."
+            />
+
+            <div class="company-filter-options">
+              <button type="button" class="company-option" (click)="seleccionarEmpresaFiltroUser('')">
+                Todas
+              </button>
+              @for (empresa of empresasDisponiblesFiltradas(); track empresa.id_enterprise) {
+                <button
+                  type="button"
+                  class="company-option"
+                  (click)="seleccionarEmpresaFiltroUser('' + empresa.id_enterprise)"
+                >
+                  {{ empresa.nfiscal }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <button (click)="buscarUsuarios()">Buscar usuarios</button>
+    } @else if (modoActual === 'empresa') {
+      <label>Empresa:</label>
+      <div class="company-filter-picker">
+        <button
+          type="button"
+          class="company-filter-trigger"
+          (click)="toggleCompanyDropdown()"
+        >
+          {{ etiquetaEmpresaSeleccionadaCompany() }}
+        </button>
+
+        @if (companyDropdownAbierto) {
+          <div class="company-filter-panel">
+            <input
+              type="text"
+              class="company-filter-search"
+              [(ngModel)]="companyBusqueda"
+              placeholder="Escribe para filtrar empresas..."
+            />
+
+            <div class="company-filter-options">
+              @for (empresa of empresasDisponiblesFiltradasCompany(); track empresa.id_enterprise) {
+                <button
+                  type="button"
+                  class="company-option"
+                  (click)="seleccionarEmpresaFiltroCompany('' + empresa.id_enterprise)"
+                >
+                  {{ empresa.nfiscal }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    } @else {
+      <button type="button" (click)="iniciarAccionCrearRol()">Crear rol</button>
+    }
+
+    @if (modoActual !== 'roles') {
+      <button class="save-button" (click)="guardarPermisos()">Guardar Cambios</button>
+    }
+  </section>
+
+  @if (mensajeTexto) {
+    <section class="ui-message" [class.ok]="mensajeTipo === 'ok'" [class.error]="mensajeTipo === 'error'">
+      <span>{{ mensajeTexto }}</span>
+      <button type="button" (click)="limpiarMensaje()">x</button>
+    </section>
+  }
+
+  @if (modoActual === 'usuario' && userEmpresaDropdownAbierto) {
+    <button type="button" class="company-filter-backdrop" (click)="cerrarUserEmpresaDropdown()"></button>
+  }
+
+  @if (modoActual === 'empresa' && companyDropdownAbierto) {
+    <button type="button" class="company-filter-backdrop" (click)="cerrarCompanyDropdown()"></button>
+  }
+
+  @if (modoActual === 'usuario') {
+    <section class="users-results">
+      @if (usuarioSeleccionado) {
+        <p class="selected-user">
+          Seleccionado: #{{ usuarioSeleccionado.id_user }} - {{ usuarioSeleccionado.nombre }}
+          {{ usuarioSeleccionado.apellidos }}
+          @if (emailVisible(usuarioSeleccionado.email)) {
+            ({{ emailVisible(usuarioSeleccionado.email) }})
+          }
+        </p>
+
+        <div class="user-roles-panel">
+          <p class="user-roles-title">Asignar roles</p>
+
+          @if (cargandoRolesUsuario) {
+            <p class="users-status">Cargando roles del empleado...</p>
+          } @else if (rolesDisponibles.length > 0) {
+            <div class="user-roles-list">
+              @for (rol of rolesDisponibles; track rol.id_rol) {
+                <label class="user-role-option">
+                  <input
+                    type="checkbox"
+                    [checked]="estaRoleAsignadoUsuario(rol.id_rol)"
+                    (change)="toggleRoleUsuarioAsignado(rol.id_rol, $any($event.target).checked)"
+                  />
+                  <span>{{ rol.nombre }}</span>
+                </label>
+              }
+            </div>
+            <button
+              type="button"
+              class="user-roles-apply"
+              [disabled]="guardandoRolesUsuario"
+              (click)="guardarRolesUsuarioSeleccionado()"
+            >
+              {{ guardandoRolesUsuario ? 'Aplicando...' : 'Aplicar' }}
+            </button>
+          } @else {
+            <p class="users-status">No hay roles creados todavia.</p>
+          }
+        </div>
+      }
+
+      @if (buscandoUsuarios) {
+        <p class="users-status">Buscando usuarios...</p>
+      } @else if (usuariosEncontrados.length > 0) {
+        <div class="results-scroll">
+          <ul class="users-list">
+            @for (usuario of usuariosEncontrados; track usuario.id_user) {
+              <li>
+                <button
+                  type="button"
+                  class="user-result"
+                  [class.active]="esUsuarioSeleccionado(usuario)"
+                  (click)="seleccionarUsuario(usuario)"
+                >
+                  <span class="user-result-main">{{ usuario.nombre }} {{ usuario.apellidos }}</span>
+                  <span class="user-result-meta">
+                    #{{ usuario.id_user }}
+                    @if (emailVisible(usuario.email)) {
+                      - {{ emailVisible(usuario.email) }}
+                    }
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        </div>
+      } @else if (busquedaUsuariosRealizada && tieneFiltrosUsuario()) {
+        <p class="users-status">No se encontraron usuarios con esos filtros.</p>
+      }
+    </section>
+  }
+
+  @if (modoActual === 'empresa' && companyIdInput) {
+    <section class="company-exclusion-entry">
+      <button
+        type="button"
+        class="company-exclusion-toggle"
+        [class.open]="exclusionUsersPanelAbierto"
+        (click)="toggleExclusionUsersPanel()"
+      >
+        <span>Excluir permisos de empleados</span>
+        <span class="toggle-hint">{{ exclusionUsersPanelAbierto ? 'Ocultar' : 'Mostrar' }}</span>
+      </button>
+    </section>
+  }
+
+  @if (modoActual === 'empresa' && companyIdInput && exclusionUsersPanelAbierto) {
+    <section class="users-results">
+      <p class="selected-user">Trabajadores de la empresa seleccionada</p>
+
+      <div class="company-users-filters">
+        <input
+          type="text"
+          [(ngModel)]="companyUsersFiltroNombre"
+          placeholder="Filtrar por nombre"
+        />
+        <input
+          type="text"
+          [(ngModel)]="companyUsersFiltroApellidos"
+          placeholder="Filtrar por apellidos"
+        />
+        <input
+          type="text"
+          [(ngModel)]="companyUsersFiltroEmail"
+          placeholder="Filtrar por correo"
+        />
+      </div>
+
+      @if (cargandoCompanyUsers) {
+        <p class="users-status">Cargando trabajadores...</p>
+      } @else if (companyUsersFiltrados().length > 0) {
+        <div class="results-scroll">
+          <ul class="users-list">
+            @for (user of companyUsersFiltrados(); track user.id_user) {
+              <li>
+                <button
+                  type="button"
+                  class="user-result"
+                  [class.active]="esUsuarioExclusionSeleccionado(user)"
+                  (click)="seleccionarUsuarioExclusionEmpresa(user)"
+                >
+                  <span class="user-result-main">{{ user.nombre }} {{ user.apellidos }}</span>
+                  <span class="user-result-meta">
+                    #{{ user.id_user }}
+                    @if (emailVisible(user.email)) {
+                      - {{ emailVisible(user.email) }}
+                    }
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        </div>
+      } @else if (companyUsers.length === 0) {
+        <p class="users-status">Esta empresa no tiene trabajadores.</p>
+      } @else {
+        <p class="users-status">No hay trabajadores que coincidan con esos filtros.</p>
+      }
+    </section>
+  }
+
+  @if (modoActual === 'empresa' && companyUserSeleccionado) {
+    <section class="users-results">
+      <p class="selected-user">
+        Exclusiones para #{{ companyUserSeleccionado.id_user }} - {{ companyUserSeleccionado.nombre }}
+        {{ companyUserSeleccionado.apellidos }}
+      </p>
+
+      <div class="exclusion-actions">
+        <button type="button" (click)="guardarExclusionesUsuarioEmpresa()">Guardar</button>
+        <button type="button" (click)="cerrarExclusionUsuarioEmpresa()">Cerrar</button>
+      </div>
+
+      <div class="permissions-workspace">
+        <div class="apps-column">
+          @for (app of apps; track app.id_app) {
+            <div class="app-row" [class.active]="appEstaExpandidaExclusion(app.id_app)">
+              <label class="app-checkbox" [class.disabled]="!appExclusionDisponible(app.id_app)">
+                <input
+                  type="checkbox"
+                  [checked]="estaAppExclusionSeleccionada(app.id_app)"
+                  [disabled]="!appExclusionDisponible(app.id_app)"
+                  (change)="toggleAppExclusion(app.id_app, $any($event.target).checked)"
+                />
+                <span>{{ app.desc }}</span>
+              </label>
+
+              @if (appPuedeExpandirse(app.id_app)) {
+                <button class="expand-arrow" (click)="toggleSubappsExclusion(app.id_app)">
+                  <span class="expand-symbol">{{ appEstaExpandidaExclusion(app.id_app) ? '-' : '+' }}</span>
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="details-column" [class.open]="exclusionAppExpandidaId !== null">
+          @if (exclusionAppExpandidaId !== null) {
+            <div class="details-content">
+              <div class="details-header">
+                <h3>{{ getAppExpandidaExclusion()?.desc }}</h3>
+                <p>Subapps excluidas</p>
+              </div>
+
+              @if (subappsPorApp[exclusionAppExpandidaId]) {
+                @if (subappsPorApp[exclusionAppExpandidaId].length === 0) {
+                  <p class="empty-subapps">Esta app no tiene subaplicaciones.</p>
+                } @else {
+                  @if (!appExclusionDisponible(exclusionAppExpandidaId)) {
+                    <p class="subapps-locked-msg">La empresa no tiene este permiso base.</p>
+                  }
+
+                  <div class="bulk-actions">
+                    <button
+                      type="button"
+                      [disabled]="!appExclusionDisponible(exclusionAppExpandidaId)"
+                      (click)="marcarTodasSubappsExclusion(exclusionAppExpandidaId)"
+                    >
+                      Excluir todas
+                    </button>
+                    <button
+                      type="button"
+                      [disabled]="!appExclusionDisponible(exclusionAppExpandidaId)"
+                      (click)="desmarcarTodasSubappsExclusion(exclusionAppExpandidaId)"
+                    >
+                      Limpiar
+                    </button>
+                  </div>
+
+                  <ul class="subapps-list">
+                    @for (subapp of subappsPorApp[exclusionAppExpandidaId]; track subapp.id_subapp) {
+                      <li class="subapp-item">
+                        <label
+                          class="subapp-checkbox"
+                          [class.disabled]="!subappExclusionDisponible(subapp.id_subapp)"
+                        >
+                          <input
+                            type="checkbox"
+                            [value]="subapp.id_subapp"
+                            [checked]="estaSubappExclusionSeleccionada(subapp.id_subapp)"
+                            [disabled]="!subappExclusionDisponible(subapp.id_subapp)"
+                            (change)="toggleSubappExclusion(exclusionAppExpandidaId, subapp.id_subapp, $any($event.target).checked)"
+                          />
+                          <span>{{ subapp.desc }}</span>
+                        </label>
+                      </li>
+                    }
+                  </ul>
+                }
+              } @else {
+                <p>Cargando subaplicaciones...</p>
+              }
+            </div>
+          } @else {
+            <div class="details-placeholder">
+              <p>Selecciona una app para configurar exclusiones de ese trabajador.</p>
+            </div>
+          }
+        </div>
+      </div>
+    </section>
+  }
+
+  @if (modoActual === 'roles') {
+    <section class="users-results">
+      <p class="selected-user">Roles existentes</p>
+      @if (rolesDisponibles.length > 0) {
+        <div class="results-scroll">
+          <ul class="users-list">
+            @for (rol of rolesDisponibles; track rol.id_rol) {
+              <li>
+                <button
+                  type="button"
+                  class="user-result"
+                  [class.active]="rolAccionActual === 'actualizar' && rolSeleccionadoId === ('' + rol.id_rol)"
+                  (click)="seleccionarRolDesdeLista(rol)"
+                >
+                  <span class="user-result-main">{{ rol.nombre }}</span>
+                  <span class="user-result-meta">#{{ rol.id_rol }} - {{ rol.total_grants }} permisos</span>
+                </button>
+              </li>
+            }
+          </ul>
+        </div>
+      } @else {
+        <p class="users-status">No hay roles creados todavia.</p>
+      }
+    </section>
+  }
+
+  @if (modoActual === 'roles' && (rolAccionActual === 'crear' || rolAccionActual === 'actualizar')) {
+    <section class="users-results">
+      <p class="selected-user">
+        @if (rolAccionActual === 'crear') {
+          Crear rol
+        } @else {
+          Actualizar rol @if (rolNombreInput) { "{{ rolNombreInput }}" }
+        }
+      </p>
+
+      <div class="role-form">
+        <label>Nombre:</label>
+        <input
+          type="text"
+          [(ngModel)]="rolNombreInput"
+          placeholder="Ej: Administrador"
+        />
+
+        <label>Descripcion:</label>
+        <input
+          type="text"
+          [(ngModel)]="rolDescripcionInput"
+          placeholder="Opcional"
+        />
+
+        <button type="button" (click)="guardarRol()">
+          {{ rolAccionActual === 'crear' ? 'Guardar rol' : 'Guardar cambios' }}
+        </button>
+        @if (rolAccionActual === 'actualizar') {
+          <button type="button" class="danger-inline" (click)="eliminarRolSeleccionado()">Eliminar rol</button>
+        }
+      </div>
+
+      <div class="permissions-workspace">
+        <div class="apps-column">
+          @for (app of apps; track app.id_app) {
+            <div class="app-row" [class.active]="roleAppEstaExpandida(app.id_app)">
+              <label class="app-checkbox">
+                <input
+                  type="checkbox"
+                  [checked]="roleEstaAppSeleccionada(app.id_app)"
+                  (change)="toggleRoleAppPermiso(app.id_app, $any($event.target).checked)"
+                />
+                <span>{{ app.desc }}</span>
+              </label>
+
+              @if (appPuedeExpandirse(app.id_app)) {
+                <button class="expand-arrow" (click)="toggleRoleSubapps(app.id_app)">
+                  <span class="expand-symbol">{{ roleAppEstaExpandida(app.id_app) ? '-' : '+' }}</span>
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="details-column" [class.open]="roleAppExpandidaId !== null">
+          @if (roleAppExpandidaId !== null) {
+            <div class="details-content">
+              <div class="details-header">
+                <h3>{{ getRoleAppExpandida()?.desc }}</h3>
+                <p>Permisos de subapps para este rol</p>
+              </div>
+
+              @if (subappsPorApp[roleAppExpandidaId]) {
+                @if (subappsPorApp[roleAppExpandidaId].length === 0) {
+                  <p class="empty-subapps">Esta app no tiene subaplicaciones.</p>
+                } @else {
+                  @if (!roleEstaAppSeleccionada(roleAppExpandidaId)) {
+                    <p class="subapps-locked-msg">Primero marca la app para habilitar sus subapps.</p>
+                  }
+
+                  <div class="bulk-actions">
+                    <button
+                      type="button"
+                      [disabled]="!roleEstaAppSeleccionada(roleAppExpandidaId)"
+                      (click)="marcarTodasSubappsRol(roleAppExpandidaId)"
+                    >
+                      Marcar todas
+                    </button>
+                    <button
+                      type="button"
+                      [disabled]="!roleEstaAppSeleccionada(roleAppExpandidaId)"
+                      (click)="desmarcarTodasSubappsRol(roleAppExpandidaId)"
+                    >
+                      Desmarcar todas
+                    </button>
+                  </div>
+
+                  <ul class="subapps-list">
+                    @for (subapp of subappsPorApp[roleAppExpandidaId]; track subapp.id_subapp) {
+                      <li class="subapp-item">
+                        <label
+                          class="subapp-checkbox"
+                          [class.disabled]="!roleEstaAppSeleccionada(roleAppExpandidaId)"
+                        >
+                          <input
+                            type="checkbox"
+                            [value]="subapp.id_subapp"
+                            [checked]="roleEstaSubappSeleccionada(subapp.id_subapp)"
+                            [disabled]="!roleEstaAppSeleccionada(roleAppExpandidaId)"
+                            (change)="toggleRoleSubappPermiso(roleAppExpandidaId, subapp.id_subapp, $any($event.target).checked)"
+                          />
+                          <span>{{ subapp.desc }}</span>
+                        </label>
+                      </li>
+                    }
+                  </ul>
+                }
+              } @else {
+                <p>Cargando subaplicaciones...</p>
+              }
+            </div>
+          } @else {
+            <div class="details-placeholder">
+              <p>Selecciona una app de la izquierda para definir permisos del rol.</p>
+            </div>
+          }
+        </div>
+      </div>
+    </section>
+  }
+
+  @if (apps.length > 0 && modoActual !== 'roles' && !(modoActual === 'empresa' && companyUserSeleccionado)) {
+    <section class="content-section">
+      <div class="permissions-workspace">
+        <div class="apps-column">
+          @for (app of apps; track app.id_app) {
+            <div class="app-row" [class.active]="appEstaExpandida(app.id_app)">
+              <label class="app-checkbox">
+                <input
+                  type="checkbox"
+                  [checked]="estaAppSeleccionada(app.id_app)"
+                  (change)="toggleAppPermiso(app.id_app, $any($event.target).checked)"
+                />
+                <span>{{ app.desc }}</span>
+              </label>
+
+              @if (appPuedeExpandirse(app.id_app)) {
+                <button class="expand-arrow" (click)="toggleSubapps(app.id_app)">
+                  <span class="expand-symbol">{{ appEstaExpandida(app.id_app) ? '-' : '+' }}</span>
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="details-column" [class.open]="appExpandidaId !== null">
+          @if (appExpandidaId !== null) {
+            <div class="details-content">
+              <div class="details-header">
+                <h3>{{ getAppExpandida()?.desc }}</h3>
+                <p>Permisos de subapps</p>
+              </div>
+
+              @if (subappsPorApp[appExpandidaId]) {
+                @if (subappsPorApp[appExpandidaId].length === 0) {
+                  <p class="empty-subapps">Esta app no tiene subaplicaciones.</p>
+                } @else {
+                  @if (!estaAppSeleccionada(appExpandidaId)) {
+                    <p class="subapps-locked-msg">Primero marca la app para habilitar sus subapps.</p>
+                  }
+
+                  <div class="bulk-actions">
+                    <button
+                      type="button"
+                      [disabled]="!estaAppSeleccionada(appExpandidaId)"
+                      (click)="marcarTodasSubapps(appExpandidaId)"
+                    >
+                      Marcar todas
+                    </button>
+                    <button
+                      type="button"
+                      [disabled]="!estaAppSeleccionada(appExpandidaId)"
+                      (click)="desmarcarTodasSubapps(appExpandidaId)"
+                    >
+                      Desmarcar todas
+                    </button>
+                  </div>
+
+                  <ul class="subapps-list">
+                    @for (subapp of subappsPorApp[appExpandidaId]; track subapp.id_subapp) {
+                      <li class="subapp-item">
+                        <label
+                          class="subapp-checkbox"
+                          [class.disabled]="!estaAppSeleccionada(appExpandidaId)"
+                        >
+                          <input
+                            type="checkbox"
+                            [value]="subapp.id_subapp"
+                            [checked]="estaSubappSeleccionada(subapp.id_subapp)"
+                            [disabled]="!estaAppSeleccionada(appExpandidaId)"
+                            (change)="toggleSubappPermiso(appExpandidaId, subapp.id_subapp, $any($event.target).checked)"
+                          />
+                          <span>{{ subapp.desc }}</span>
+                        </label>
+                      </li>
+                    }
+                  </ul>
+                }
+              } @else {
+                <p>Cargando subaplicaciones...</p>
+              }
+            </div>
+          } @else {
+            <div class="details-placeholder">
+              <p>Selecciona una app de la izquierda para ver sus permisos a la derecha.</p>
+            </div>
+          }
+        </div>
+      </div>
+    </section>
+  }
+
+  @if (apps.length === 0) {
+    <div class="loading-state">
+      <p>Cargando modulos y aplicaciones...</p>
+    </div>
+  }
+</main>
